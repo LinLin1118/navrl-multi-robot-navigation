@@ -22,6 +22,7 @@ import navrl_pretrained  # noqa: F401  puts the vendored inference modules on sy
 from agent import Agent
 from utils import get_dyn_obs_state, get_ray_cast, get_robot_state
 
+import metrics as mt
 import scenarios as sc
 
 SCENES = {
@@ -59,7 +60,7 @@ def main(argv=None):
     dyn_r = sc.radii(n_dyn, rng) if n_dyn else []
 
     positions = [p.copy() for p in starts]
-    reached = [False] * sc.N_ROBOTS
+    status = [None] * sc.N_ROBOTS
     agent = Agent(device="cpu")
 
     plt.ion()
@@ -103,11 +104,11 @@ def main(argv=None):
                 disc.set_center(tuple(dyn_pos[i]))
 
         for i in range(sc.N_ROBOTS):
-            if reached[i]:
+            if status[i] is not None:
                 continue
             pos = positions[i]
             if np.linalg.norm(goals[i] - pos) < sc.GOAL_RADIUS:
-                reached[i] = True
+                status[i] = "success"
                 continue
 
             state = get_robot_state(pos, goals[i], vels[i], dirs[i], device="cpu")
@@ -129,22 +130,34 @@ def main(argv=None):
             vels[i] = vel
             trajs[i].append(positions[i].copy())
 
+        # body contact ends a robot's run, exactly as in run_scenes.py
+        for i in range(sc.N_ROBOTS):
+            if status[i] is not None:
+                continue
+            if sc.clearance_to_obstacles(positions[i], static, dyn_pos, dyn_r) < mt.ROBOT_RADIUS:
+                status[i] = "collision"
+                dots[i].set_marker("X")
+                dots[i].set_markersize(14)
+
         for i in range(sc.N_ROBOTS):
             dots[i].set_data([positions[i][0]], [positions[i][1]])
             path = np.array(trajs[i])
             trails[i].set_data(path[:, 0], path[:, 1])
-        title.set_text("%s obstacles    t = %.1f s    arrived %d/%d"
-                       % (which, t, sum(reached), sc.N_ROBOTS))
+        title.set_text("%s obstacles    t = %.1f s    success %d    collision %d    timeout %d"
+                       % (which, t, status.count("success"), status.count("collision"),
+                          status.count("timeout")))
         fig.canvas.draw_idle()
         fig.canvas.flush_events()
         plt.pause(0.02)
 
         if not plt.fignum_exists(fig.number):
             break
-        if all(reached):
+        if all(s is not None for s in status):
             break
 
-    title.set_text("%s obstacles    finished, %d/%d arrived" % (which, sum(reached), sc.N_ROBOTS))
+    title.set_text("%s obstacles    finished — success %d, collision %d, timeout %d"
+                   % (which, status.count("success"), status.count("collision"),
+                      status.count("timeout")))
     fig.canvas.draw_idle()
     plt.pause(0.1)
     plt.ioff()

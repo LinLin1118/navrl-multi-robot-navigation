@@ -27,6 +27,7 @@ Two rules apply throughout:
 | `src/reward.py` | **new** (transcription of an upstream formula) | mine |
 | `src/run_scenes.py` | **new** (replaces the upstream demo script) | mine |
 | `src/demo_live.py` | **new** (interactive version of the same run) | mine |
+| `src/make_figures.py` | **new** (redraws the summary figure from results.json) | mine |
 | `pyproject.toml` | **new** (packaging metadata) | mine |
 | `src/navrl_pretrained/__init__.py` | **new** (import shim, see section 7) | mine |
 | `tests/`, `results/`, `docs/`, `media/` | **new** | mine |
@@ -124,28 +125,43 @@ same idea with measurable output. The behavioural differences:
 | Dynamic obstacles | none of its own (other robots only) | moving cylinders *plus* other robots |
 | Safety layer | none | `src/scenarios.py:99` |
 | Metrics | none | `src/metrics.py` |
-| Random seeds | 0 | 202 / 101 / 303, one per scene |
+| Random seeds | 0 | 202 / 101 / 303, then one per episode (10 episodes per scene) |
 | Rendering | interactive animation | headless Agg frames, optional (`NO_FRAMES=1`) |
-| Output | screen only | `results/results.json` |
+| Output | screen only | `results/results.json` + `results/episodes.csv` |
 
 The safety layer is the only piece that changes a command after the policy has
-spoken (`src/run_scenes.py:153`). It looks one step ahead: if the next position
-would be inside an obstacle plus a 0.35 m margin (or outside ±17.5 m), it brakes and
-slides along the tangent of the nearest blocker instead. It does not predict where
-the moving obstacles will be next step, which is why a fast lateral approach can
-still close the gap between two decisions.
+spoken. It looks one step ahead: if the next position would be inside an obstacle
+plus a 0.35 m margin (or outside ±17.5 m), it brakes and slides along the tangent of
+the nearest blocker instead. It does not predict where the moving obstacles will be
+next step, which is why a fast lateral approach can still close the gap between two
+decisions.
 
-Metric definitions live in `src/metrics.py`: `classify_contact` (line 17) counts a
-clearance below 0.25 m — the robot radius — as a near miss and a negative clearance
-as a penetration; `summarise` (line 26) aggregates one run.
+The metric definitions changed in this revision, and the change is load-bearing.
+`src/metrics.py:21` (`classify_contact`) now treats a centre-to-surface clearance
+below the **body radius**, 0.25 m, as a collision — the earlier version only counted
+"centre inside the circle", which let a robot sink half a body into a rock and still
+count as clean. `src/metrics.py:35` (`summarise`) makes success, collision and
+timeout mutually exclusive, so the three rates always add up to 100 % over the same
+60 robot runs. `src/run_scenes.py` stops a robot the moment it collides (the upstream
+termination rule) instead of letting it fly on.
 
-## 5. The reward function is documented, not used
+## 5. The reward function is measured, not only quoted
 
-Nothing here trains a policy, so the reward is never evaluated at run time.
-`src/reward.py` transcribes it so the equation the checkpoint was shaped by is
-readable and testable.
+Nothing here trains a policy. `src/reward.py` transcribes the equation and
+`src/run_scenes.py` evaluates it once per step per robot on exactly the state the
+policy saw, then sums each term per robot. That is what makes the reward table in the
+README a measurement rather than a quotation: the numbers in it are accumulated from
+`reward.py` at run time, not restated from the paper.
 
-Source: upstream `isaac-training/training/scripts/env.py`, lines 546–577, at commit
+Two details matter for anyone re-deriving those numbers:
+
+* the smoothness term enters the sum **negative** (`−0.1 · ‖Δv‖`), so the column in
+  `results/episodes.csv` is already signed and the six columns add up to
+  `reward_total`;
+* the dynamic safety term is 0 in the static scene by construction, because a scene
+  with no moving obstacles omits that term instead of scoring it.
+
+Source: upstream `isaac-training/training/scripts/env.py`, lines 546–580, at commit
 `3725bcc`. That file is **not** vendored here — only the four `quick-demos/` files
 are. Read it upstream at
 `https://github.com/Zhefan-Xu/NavRL/blob/3725bcc2e7c1be4ecf1455d922299ae85042603a/isaac-training/training/scripts/env.py`.
@@ -173,10 +189,12 @@ Middle: the value. Right: the line that sets it.
 | Dynamic obstacle speed | 0.5–1.5 m/s | `scenarios.py:28` |
 | Dynamic obstacle radius | 0.34–0.5 m | `scenarios.py:29` |
 | Heading / speed re-draw | every 40 steps (4 s) | `scenarios.py:30` |
-| LiDAR | 36 x 4 beams, range 4 m, 10 deg, vfov -10/0/10/20 | `run_scenes.py:29-31` |
+| LiDAR | 36 x 4 beams, range 4 m, 10 deg, vfov -10/0/10/20 | `run_scenes.py:54-56` |
 | Dynamic obstacle input | 5 nearest within 4 m, 10 numbers each | `utils.py:280` |
 | Ego state | 8 values | `agent.py:16` |
 | Action | 3 values, Beta distribution, limit 2.0 m/s | `agent.py:29`, upstream `cfg/ppo.yaml` |
+| Collision threshold (body contact) | centre-to-surface < 0.25 m | `run_scenes.py:209` |
+| Episodes per scene | 10, seeds 202+k / 101+k / 303+k | `run_scenes.py:58-59` |
 | Checkpoint parameters | 177,388 | `ckpts/navrl_checkpoint.pt` |
 | PPO used upstream to train it | gamma 0.99, lambda 0.95 | upstream `training/scripts/ppo.py:60` |
 | PPO hyperparameters | lr 5e-4, clip 0.1, 4 epochs, 16 minibatches | upstream `cfg/ppo.yaml` |
@@ -222,23 +240,25 @@ the module. Running from a checkout behaves exactly as before, because the check
 root is the working directory.
 
 ## 8. Reproducibility
-One command produces `results/results.json`:
+
+One command produces `results/results.json` and `results/episodes.csv`:
 
 ```bash
-NO_FRAMES=1 python src/run_scenes.py     # ~11 s on CPU, no frames
-python src/run_scenes.py                 # same numbers, plus PNG frames
+NO_FRAMES=1 python src/run_scenes.py     # 3 scenes x 10 episodes, ~2.5 min on CPU
+python src/run_scenes.py                 # same numbers, plus PNG frames for episode 1
+EPISODES=30 NO_FRAMES=1 python src/run_scenes.py
 python src/run_scenes.py dynamic         # one scene only
 ```
 
-`run_scenes.py` is the only script that writes `results/`; `media/` is the same
-frames encoded afterwards with ffmpeg (command in the README).
+`run_scenes.py` is the only script that writes `results/`; `make_figures.py` redraws
+the summary figure from `results.json`; `media/` is the frame sequence encoded
+afterwards with ffmpeg (command in the README).
 
-Verified 2026-12-02 by installing into an empty virtualenv with
-`pip install -r requirements.txt` and nothing else — 35 s, no CUDA download, then a
-clean `pip check`. Stack: Python 3.10, torch 2.3.1+cpu, numpy 1.26.4,
-matplotlib 3.10.9, tensordict 0.4.0, torchrl 0.4.0, einops 0.8.2. The three rows come
-out identical to the committed `results/results.json` (100 % / 9.85 s / +0.356 m,
-100 % / 9.68 s / -0.381 m, 100 % / 11.08 s / -0.322 m) and the 49 tests pass.
+Verified 2026-12-02 by running from a fresh checkout in the CPU-only Ubuntu 22.04 VM
+on the pinned stack (Python 3.10, torch 2.3.1+cpu, numpy 1.26.4, matplotlib 3.10.9,
+tensordict 0.4.0, torchrl 0.4.0, einops 0.8.2): the three scenes come out at
+100.0 % / 90.0 % / 96.7 % success with 0.0 % / 10.0 % / 3.3 % collisions and mean
+clearances 0.87 / 1.14 / 0.98 m, and the 54 tests pass.
 
 Two traps worth knowing, both fixed in `requirements.txt`:
 
@@ -252,11 +272,13 @@ Two traps worth knowing, both fixed in `requirements.txt`:
 ## 9. What is not claimed
 
 * The checkpoint is the released one. No training, no fine-tuning, no extra data.
-* One seed per scene, so the three tables are three particular fields, not an
-  average over layouts.
-* The contacts in the dynamic scenes are real. They follow from the policy seeing
-  obstacle centres only (section 3) and from the safety filter not predicting the
-  next obstacle position (section 4).
+* Ten episodes per scene, sampled from fixed seeds, so the tables describe ten
+  particular fields per scene — a sample, not a survey over layouts.
+* The collisions in the dynamic scene are real behaviour. They follow from the policy
+  seeing obstacle centres only (section 3) and from the safety filter not predicting
+  the next obstacle position (section 4).
 * The static obstacle sampler may return fewer obstacles than requested if the
   rejection loop exhausts its 20 000 tries. It has not happened with the seeds used
   here, but it is a silent failure mode rather than an error.
+
+

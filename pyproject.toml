@@ -31,13 +31,14 @@ dependencies = [
 [project.scripts]
 navrl-scenes = "run_scenes:main"
 navrl-live = "demo_live:main"
+navrl-figure = "make_figures:main"
 
 [project.urls]
 Repository = "https://github.com/LinLin1118/navrl-multi-robot-navigation"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
-py-modules = ["scenarios", "metrics", "reward", "run_scenes", "demo_live"]
+py-modules = ["scenarios", "metrics", "reward", "run_scenes", "demo_live", "make_figures"]
 packages = ["navrl_pretrained"]
 
 [tool.setuptools.package-data]

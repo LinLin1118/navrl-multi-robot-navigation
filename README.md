@@ -17,7 +17,9 @@ repository rather than running it.
 ## Demos
 
 Three scenarios, the same policy, 6 robots and 15 obstacles each. Each clip is
-560 simulation steps of 0.1 s (56 s), played back at 6 fps.
+episode 1 of its scene: the simulation runs until every robot has finished (goal,
+body contact, or step limit), which takes 11–18 s of simulated time here, and the
+frames are played back at 6 fps.
 
 <p align="center">
   <img src="media/nav_Static.gif" width="32%" alt="Static obstacles" />
@@ -25,34 +27,63 @@ Three scenarios, the same policy, 6 robots and 15 obstacles each. Each clip is
   <img src="media/nav_Mixed.gif" width="32%" alt="Mixed obstacles" />
 </p>
 
-| Scenario | Static | Dynamic | Success | Mean arrival | Full recording |
-|---|---|---|---|---|---|
-| Static (15) | 15 | 0 | 100% | 9.85 s | [nav_Static.mp4](media/nav_Static.mp4) |
-| Dynamic (15) | 0 | 15 | 100% | 9.68 s | [nav_Dynamic.mp4](media/nav_Dynamic.mp4) |
-| Mixed (7+8) | 7 | 8 | 100% | 11.08 s | [nav_Mixed.mp4](media/nav_Mixed.mp4) |
+| Scenario | Static | Dynamic | Recording |
+|---|---|---|---|
+| Static (15) | 15 | 0 | [nav_Static.mp4](media/nav_Static.mp4) |
+| Dynamic (15) | 0 | 15 | [nav_Dynamic.mp4](media/nav_Dynamic.mp4) |
+| Mixed (7+8) | 7 | 8 | [nav_Mixed.mp4](media/nav_Mixed.mp4) |
 
 The coloured dots are the six robots, the pale dots are obstacles (moving in the
 dynamic and mixed scenes), the stars are the goals and the lines are the paths
-already taken. The plot is a top-down view rendered with matplotlib, so it needs no
-GPU and no Isaac Sim; every position in it is the simulated state at that step.
+already taken. A robot that touches an obstacle stops and is marked, exactly as in
+the statistics below. The plot is a top-down view rendered with matplotlib, so it
+needs no GPU and no Isaac Sim; every position in it is the simulated state at that
+step.
 
 ## Results
 
-| Scenario | Static | Dynamic | Reached | Success | Near miss | Penetration | Mean arrival (s) | Worst clearance (m) |
+Ten episodes per scene, six robots each, so every rate below is over 60 robot runs.
+Each run ends in exactly one of three ways — goal reached, body contact, or the step
+budget — and the three are mutually exclusive.
+
+| Scenario | Static | Dynamic | Runs | Success | Collision | Timeout | Mean arrival (s) | Mean clearance (m) |
 |---|---|---|---|---|---|---|---|---|
-| Static (15) | 15 | 0 | 6/6 | 100% | 0 | 0 | 9.85 | +0.356 |
-| Dynamic (15) | 0 | 15 | 6/6 | 100% | 1 | 4 | 9.68 | -0.381 |
-| Mixed (15) | 7 | 8 | 6/6 | 100% | 0 | 2 | 11.08 | -0.322 |
+| Static (15) | 15 | 0 | 60 | **100.0 %** | 0.0 % | 0.0 % | 10.64 | 0.87 |
+| Dynamic (15) | 0 | 15 | 60 | **90.0 %** | 10.0 % | 0.0 % | 12.04 | 1.14 |
+| Mixed (15) | 7 | 8 | 60 | **96.7 %** | 3.3 % | 0.0 % | 11.49 | 0.98 |
 
 <p align="center">
   <img src="results/fig_nav_scenarios.png" width="92%" alt="Scenario results" />
 </p>
 
-Success means arriving within 0.6 m of the goal. Contact is measured against the
-obstacle surface with the 0.25 m robot radius: a negative clearance means the hull
-overlapped an obstacle. Every scene runs 6 robots, 15 obstacles, 560 steps of 0.1 s.
-The write-up is in `docs/NavRL_MultiRobot_Analysis.docx`, the recordings are in
-`media/`, the raw numbers are in `results/`.
+A run counts as a collision as soon as the **body** touches an obstacle: the robot
+has a 0.25 m radius, so the threshold is a centre-to-surface clearance of 0.25 m, not
+"the centre is inside the circle". The strict reading is deliberate — the loose one
+hides contacts the body actually makes. Success means arriving within 0.6 m of the
+goal. Timeouts never occur because the 56 s budget is far longer than the 15–20 s a
+run takes. Per-run rows, including the reward terms, are in
+`results/episodes.csv`; the aggregates are in `results/results.json`.
+
+## Reward, measured rather than quoted
+
+`src/reward.py` holds the equation; the runner evaluates it once per step on exactly
+the state the policy saw and sums the terms per robot. Mean per-episode contribution
+per robot:
+
+| Term | Static | Dynamic | Mixed |
+|---|---|---|---|
+| Goal progress `v · ĝ` | 193.0 | 165.6 | 192.8 |
+| Alive bonus `+1` | 106.4 | 110.4 | 114.3 |
+| Static safety `mean log d_lidar` | 138.3 | 153.0 | 154.4 |
+| Dynamic safety `mean log d_dyn` (0 when no moving obstacle) | 0.0 | 67.1 | 51.6 |
+| Smoothness `−0.1 ‖Δv‖` | −1.2 | −2.3 | −1.7 |
+| Height penalty (inactive in 2-D) | 0.0 | 0.0 | 0.0 |
+| **Total per robot** | **436.5** | **493.9** | **511.3** |
+
+Two things this table says out loud: the safety terms are the largest single block
+after goal progress, and an episode that ends in a collision still collects most of
+its positive shaping reward, because the terminal collision penalty is commented out
+upstream. That is why a crashed run looks expensive in return even though it failed.
 
 ## Installation
 
@@ -119,13 +150,14 @@ scene.
 ```
 src/
   scenarios.py         scenario sampling, safety filter, clearance  (NumPy only)
-  metrics.py           success rate, near miss, penetration, clearance  (NumPy only)
+  metrics.py           outcome classification, rates, clearance  (NumPy only)
   reward.py            the training reward equation, transcribed and testable
-  run_scenes.py        runs the three scenes with the policy, writes results/
+  run_scenes.py        runs the scenes with the policy, writes results/
   demo_live.py         the same run, drawn in a window instead of written to PNGs
+  make_figures.py      redraws results/fig_nav_scenarios.png from results.json
   navrl_pretrained/    vendored inference code + checkpoint (see ATTRIBUTION.md)
-tests/                 unittest suite, 49 tests
-results/               results.json, summary.csv, figure
+tests/                 unittest suite, 54 tests
+results/               results.json, episodes.csv, figure
 docs/                  report and one frame per scene
 media/                 three mp4 recordings and their GIF previews
 MODIFICATIONS.md       what was changed relative to upstream NavRL, with line numbers
@@ -138,13 +170,18 @@ geometry and the metric definitions are testable on any machine. Only
 ## Running the scenes
 
 ```bash
-python src/run_scenes.py                          # all three scenes, ~6 minutes
-NO_FRAMES=1 python src/run_scenes.py              # numbers only, faster
+python src/run_scenes.py                          # 3 scenes x 10 episodes, with frames
+NO_FRAMES=1 python src/run_scenes.py              # same numbers, ~2.5 minutes
+EPISODES=30 NO_FRAMES=1 python src/run_scenes.py  # more episodes per scene
 python src/run_scenes.py dynamic                  # one scene only
 ```
 
+`results/results.json` and `results/episodes.csv` are written to the working
+directory; redraw the summary figure with `navrl-figure` (or `python
+src/make_figures.py`) from wherever those two files are.
+
 To watch it instead of reading a table, `demo_live.py` runs the same episode in an
-interactive window — six robots, trails, obstacles moving, arrival count in the
+interactive window — six robots, trails, obstacles moving, outcome counters in the
 title. It needs a display; there is nothing to render on a headless machine.
 
 ```bash
@@ -153,8 +190,7 @@ navrl-live static
 navrl-live dynamic
 ```
 
-Then write the numbers back into `results/` (the script does this automatically) and,
-if you rendered frames, encode them:
+If you rendered frames, encode them:
 
 ```bash
 ffmpeg -y -framerate 10 -i runs/Static/f_%04d.png -c:v libx264 -pix_fmt yuv420p \
@@ -167,7 +203,7 @@ ffmpeg -y -framerate 10 -i runs/Static/f_%04d.png -c:v libx264 -pix_fmt yuv420p 
 python -m unittest discover -s tests -t .
 ```
 
-49 tests, no third-party runner needed. They cover the sampling rules (start and
+54 tests, no third-party runner needed. They cover the sampling rules (start and
 goal separation, obstacle placement, arena bounds), the safety filter (a step into
 an obstacle is changed, a step outside the arena is stopped), the metric definitions,
 the reward equation below, and a consistency check on the shipped
@@ -230,12 +266,21 @@ the distribution mean is used.
 
 ## What is honest about these numbers
 
-* The checkpoint is the released one. Nothing was trained or fine-tuned.
-* One seed per scenario (202, 101, 303), so these are three particular fields, not
-  an average over layouts.
-* Contacts in the dynamic scenes are real. The safety filter only vetoes the robot's
-  own next step and assumes obstacles stay put, so a fast lateral approach can still
-  close the gap between two decisions. This is discussed in Section 3 of the report.
+* The checkpoint is the released one. Nothing was trained or fine-tuned; the reward
+  table above is what the policy was shaped by, evaluated on the states it produced.
+* The scenarios are sampled once per episode from a fixed seed list, so these are ten
+  particular fields per scene, not an average over all layouts. Ten episodes is a
+  sample, not a survey.
+* The collision threshold is the body radius, 0.25 m, and it is applied symmetrically:
+  a robot that comes within 0.25 m of an obstacle surface ends its run, and two robots
+  within 0.5 m of each other both end theirs. Success, collision and timeout are
+  mutually exclusive, so the three rates always sum to 100 %.
+* The 10 % collision rate in the dynamic scene is real behaviour, not a metric
+  artefact: the safety filter only vetoes the robot's own next step and assumes the
+  obstacles stay where they are, so a fast lateral approach can still close the gap
+  between two decisions.
+* No video is edited: `media/` is the frame sequence the runner wrote for episode 1 of
+  each scene, encoded with the ffmpeg line above.
 
 ## References
 
@@ -259,3 +304,4 @@ the distribution mean is used.
 
 The inference code and the checkpoint in `src/navrl_pretrained/` come from the NavRL
 project (Zhefan Xu, MIT licence). See `ATTRIBUTION.md` for the exact files.
+
