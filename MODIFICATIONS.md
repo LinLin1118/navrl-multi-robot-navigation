@@ -50,6 +50,12 @@ at 55) — not the training environment. It is vendored for provenance and is no
 imported by anything in this repository. The training environment, which holds the
 reward, lives in a different upstream file that is *not* vendored; see section 5.
 
+Note on `docs/`: `NavRL_MultiRobot_Analysis.docx` is a written report, not a
+generated artefact. Every number in it is copied from `results/results.json`, and
+the figures come from `results/fig_nav_scenarios.png` and `docs/frames/`, which
+`run_scenes.py` regenerates. There is no script in this repository that rebuilds
+the .docx itself — change the numbers and the report has to be edited by hand.
+
 ---
 
 ## 2. Where the static obstacles are
