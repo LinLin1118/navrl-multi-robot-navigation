@@ -1,5 +1,11 @@
-numpy
-matplotlib
-torch>=2.0
-tensordict>=0.4
-torchrl>=0.4
+# Verified on a clean CPU-only virtualenv (Ubuntu 22.04, Python 3.10, 2026-12-02).
+# The PyTorch CPU wheel is preferred over the CUDA build with --extra-index-url;
+# it is a local version (2.3.1+cpu) and therefore ranks above 2.3.1 from PyPI.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.3.1
+numpy==1.26.4
+matplotlib==3.10.9
+tensordict==0.4.0
+torchrl==0.4.0
+einops==0.8.2

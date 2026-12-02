@@ -4,6 +4,16 @@ Course assignment for Machine Learning 6. Six quadrotors navigate a 36 x 36 m fi
 with fifteen obstacles in three configurations, using a policy that was **not**
 trained here: the released NavRL checkpoint is used for inference only, on CPU.
 
+## What this repository changes
+
+The policy, the network and the inference helpers come from NavRL and are copied
+unchanged. Everything else — the scenarios, the safety filter, the metrics, the
+runner, the tests — is written here, and `MODIFICATIONS.md` says exactly where:
+which file, which line, and what it replaces in the upstream demo, including the
+definitions of the static obstacles (`src/scenarios.py:62`) and the dynamic ones
+(`src/scenarios.py:79` and `:131`). Read that file first if you are reviewing this
+repository rather than running it.
+
 ## Demos
 
 Three scenarios, the same policy, 6 robots and 15 obstacles each. Each clip is
@@ -57,31 +67,32 @@ conda activate navrl
 pip install -r requirements.txt
 ```
 
-`requirements.txt` pins the inference stack:
+That one command is enough. `requirements.txt` pins the exact stack, including the
+CPU wheel of PyTorch, so pip does not drag in a 2 GB CUDA build:
 
 ```
-numpy
-matplotlib
-torch>=2.0
-tensordict>=0.4
-torchrl>=0.4
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.3.1
+numpy==1.26.4
+matplotlib==3.10.9
+tensordict==0.4.0
+torchrl==0.4.0
+einops==0.8.2
 ```
 
-On a machine without a GPU, install the CPU build of torch first so pip does not
-drag in a 2 GB CUDA wheel:
-
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
-```
+The versions are pinned rather than ranged on purpose: `torchrl` 0.5 and later
+rename `CompositeSpec`, which `agent.py` uses, so an unpinned install breaks on the
+next `torchrl` release — and `torchrl==0.4.0` itself requires `torch>=2.3`.
 
 The vendored inference code and the 707 KB checkpoint in `src/navrl_pretrained/` are
 part of this repository, so no other download is needed. `ATTRIBUTION.md` records
 where they come from.
 
-Verified on that machine: Python 3.10.22, torch 2.0.1+cpu, numpy 1.26.4,
-matplotlib 3.10.9. One episode of 560 steps takes about 40 s on a single CPU core;
-the three scenes with frame rendering take 5-6 minutes end to end.
+Verified 2026-12-02 in a fresh virtualenv on the CPU-only Ubuntu 22.04 machine, by
+following the two commands above and nothing else: Python 3.10, torch 2.3.1+cpu,
+numpy 1.26.4, matplotlib 3.10.9, tensordict 0.4.0, torchrl 0.4.0, einops 0.8.2. The
+three scenes then reproduce `results/results.json` exactly. Without frames a full
+run takes about 10 s; with frame rendering it takes 5-6 minutes.
 
 ## Repository layout
 
@@ -96,6 +107,7 @@ tests/                 unittest suite, 49 tests
 results/               results.json, summary.csv, figure
 docs/                  report and one frame per scene
 media/                 three mp4 recordings and their GIF previews
+MODIFICATIONS.md       what was changed relative to upstream NavRL, with line numbers
 ```
 
 The split matters: `scenarios.py` and `metrics.py` have no torch dependency, so the
