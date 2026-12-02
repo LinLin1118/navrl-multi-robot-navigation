@@ -111,6 +111,17 @@ torchrl==0.4.0
 einops==0.8.2
 ```
 
+If the machine already has Python 3.12, `torchrl==0.4.0` has no wheel for it and pip
+will refuse before downloading anything. One command fixes it — no system change, no
+sudo, nothing installed outside the environment:
+
+```bash
+conda create -n navrl python=3.11 -y && conda activate navrl
+# or, without conda:
+# uv venv --python 3.11 .venv && source .venv/bin/activate
+pip install --extra-index-url https://download.pytorch.org/whl/cpu .
+```
+
 The versions are pinned rather than ranged on purpose: `torchrl` 0.5 and later
 rename `CompositeSpec`, which `agent.py` uses, so an unpinned install breaks on the
 next `torchrl` release — and `torchrl==0.4.0` itself requires `torch>=2.3`.
