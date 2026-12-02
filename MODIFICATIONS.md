@@ -26,6 +26,8 @@ Two rules apply throughout:
 | `src/metrics.py` | **new** | mine |
 | `src/reward.py` | **new** (transcription of an upstream formula) | mine |
 | `src/run_scenes.py` | **new** (replaces the upstream demo script) | mine |
+| `pyproject.toml` | **new** (packaging metadata) | mine |
+| `src/navrl_pretrained/__init__.py` | **new** (import shim, see section 7) | mine |
 | `tests/`, `results/`, `docs/`, `media/` | **new** | mine |
 
 Upstream commit: `3725bcc2e7c1be4ecf1455d922299ae85042603a`
@@ -179,8 +181,29 @@ layer-by-layer description of the network (three convolution branches, 200
 concatenated features, two 256-unit layers, Beta head) is in the README under
 "The policy"; `agent.py:16-34` is the code that builds it.
 
-## 7. Reproducibility
+## 7. Packaging, without editing upstream
 
+`pyproject.toml` makes the repository installable (`pip install git+https://...`),
+so a reader does not have to clone it and wire up `sys.path`. Installing it adds one
+command, `navrl-scenes`.
+
+Two files exist only for that reason, and neither touches an upstream line:
+
+* `pyproject.toml` — metadata, the pinned dependency list, the `navrl-scenes` entry
+  point, and the mapping that keeps the modules where they are
+  (`package-dir = {"" = "src"}`, `py-modules` for the four top-level modules,
+  `packages = ["navrl_pretrained"]`).
+* `src/navrl_pretrained/__init__.py` — the vendored modules import each other by
+  top-level name (`from ppo import PPO` in `agent.py`), which only works when that
+  directory is on `sys.path`. The shim puts it there on import instead of rewriting
+  the upstream imports.
+
+One behaviour follows from being installable: frames and results are written to the
+**current working directory** (`runs/frames/`, `results/results.json`), not next to
+the module. Running from a checkout behaves exactly as before, because the checkout
+root is the working directory.
+
+## 8. Reproducibility
 One command produces `results/results.json`:
 
 ```bash
@@ -208,7 +231,7 @@ Two traps worth knowing, both fixed in `requirements.txt`:
   NavRL's own `quick-demos` requirements. Without it a fresh install fails at
   `import ppo`.
 
-## 8. What is not claimed
+## 9. What is not claimed
 
 * The checkpoint is the released one. No training, no fine-tuning, no extra data.
 * One seed per scene, so the three tables are three particular fields, not an

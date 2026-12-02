@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "navrl-multi-robot-navigation"
+version = "1.0.0"
+description = "Six quadrotors navigating static, dynamic and mixed obstacle fields with a pretrained NavRL policy, on CPU"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "LinLin1118", email = "LinLin1118@users.noreply.github.com" }]
+license = { text = "MIT" }
+keywords = ["reinforcement-learning", "navigation", "uav", "navrl"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+# Pinned on purpose: torchrl 0.5 renames CompositeSpec, which agent.py uses.
+# For a CPU-only machine install with
+#   pip install --extra-index-url https://download.pytorch.org/whl/cpu .
+dependencies = [
+    "torch==2.3.1",
+    "numpy==1.26.4",
+    "matplotlib==3.10.9",
+    "tensordict==0.4.0",
+    "torchrl==0.4.0",
+    "einops==0.8.2",
+]
+
+[project.scripts]
+navrl-scenes = "run_scenes:main"
+
+[project.urls]
+Repository = "https://github.com/LinLin1118/navrl-multi-robot-navigation"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+py-modules = ["scenarios", "metrics", "reward", "run_scenes"]
+packages = ["navrl_pretrained"]
+
+[tool.setuptools.package-data]
+navrl_pretrained = ["ckpts/*.pt"]

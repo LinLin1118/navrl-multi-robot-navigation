@@ -94,6 +94,21 @@ numpy 1.26.4, matplotlib 3.10.9, tensordict 0.4.0, torchrl 0.4.0, einops 0.8.2. 
 three scenes then reproduce `results/results.json` exactly. Without frames a full
 run takes about 10 s; with frame rendering it takes 5-6 minutes.
 
+The repository is also an installable package, which puts a `navrl-scenes` command
+on the PATH:
+
+```bash
+pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+    git+https://github.com/LinLin1118/navrl-multi-robot-navigation.git
+
+mkdir ~/navrl-run && cd ~/navrl-run
+navrl-scenes                 # writes results/results.json and runs/frames/ here
+```
+
+`navrl-scenes` writes its output into the current working directory rather than into
+the installed package, so run it somewhere writable. `navrl-scenes static` runs one
+scene.
+
 ## Repository layout
 
 ```

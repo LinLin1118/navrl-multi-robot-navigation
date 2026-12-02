@@ -34,7 +34,9 @@ LIDAR_RANGE = 4.0
 HRES = 10.0
 VFOV = [-10.0, 0.0, 10.0, 20.0]
 
-OUTROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "runs", "frames")
+# Frames and results go next to the working directory, not next to the module, so the
+# same code works when it is run from a source checkout and when it is pip-installed.
+OUTROOT = os.path.join(os.getcwd(), "runs", "frames")
 
 COLORS = [cm.tab10(i) for i in range(10)]
 DYN_PALETTE = ["#f2c14e", "#f4a07a", "#c9a7e0", "#8fd3c7", "#eda3c0",
@@ -194,23 +196,35 @@ def run(scenario, n_dyn, n_static, outdir, seed):
             "steps": STEPS, "sim_time": round(STEPS * DT, 1)}
 
 
-if __name__ == "__main__":
-    which = sys.argv[1] if len(sys.argv) > 1 else "all"
-    runs = [
-        ("Static (15)", "Static (15)", 0, 15, 202),
-        ("Dynamic (15)", "Dynamic (15)", 15, 0, 101),
-        ("Mixed (15)", "Mixed (15)", 8, 7, 303),
-    ]
+SCENES = [
+    ("Static (15)", "Static (15)", 0, 15, 202),
+    ("Dynamic (15)", "Dynamic (15)", 15, 0, 101),
+    ("Mixed (15)", "Mixed (15)", 8, 7, 303),
+]
+
+
+def main(argv=None):
+    """Run the scenes; `navrl-scenes` and `python -m run_scenes` both land here."""
+    argv = sys.argv[1:] if argv is None else argv
+    which = argv[0] if argv else "all"
     results = []
-    for key, label, nd, ns, seed in runs:
+    for key, label, nd, ns, seed in SCENES:
         if which != "all" and which != key:
             continue
         outdir = os.path.join(OUTROOT, key.split(" ")[0])
         print("=== running", key, flush=True)
         results.append(run(label, nd, ns, outdir, seed))
         print(results[-1], flush=True)
-    results_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
-                                "results", "results.json")
+
+    results_dir = os.path.join(os.getcwd(), "results")
+    os.makedirs(results_dir, exist_ok=True)
+    results_path = os.path.join(results_dir, "results.json")
     with open(results_path, "w") as f:
         json.dump(results, f, indent=2)
+        f.write("\n")
+    print("wrote", results_path, flush=True)
+
+
+if __name__ == "__main__":
+    main()
 
