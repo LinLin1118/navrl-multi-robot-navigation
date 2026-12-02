@@ -7,7 +7,7 @@ name = "navrl-multi-robot-navigation"
 version = "1.0.0"
 description = "Six quadrotors navigating static, dynamic and mixed obstacle fields with a pretrained NavRL policy, on CPU"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.9,<3.12"
 authors = [{ name = "LinLin1118", email = "LinLin1118@users.noreply.github.com" }]
 license = { text = "MIT" }
 keywords = ["reinforcement-learning", "navigation", "uav", "navrl"]

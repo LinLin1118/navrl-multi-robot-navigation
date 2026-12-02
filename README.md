@@ -105,6 +105,11 @@ mkdir ~/navrl-run && cd ~/navrl-run
 navrl-scenes                 # writes results/results.json and runs/frames/ here
 ```
 
+Two requirements worth stating plainly: **Python 3.10 or 3.11** — `torchrl==0.4.0`
+has no wheel for 3.12, and `pyproject.toml` refuses to install there rather than
+failing later — and, for `navrl-live` only, a display. The batch command
+`navrl-scenes` runs headless on a server.
+
 `navrl-scenes` writes its output into the current working directory rather than into
 the installed package, so run it somewhere writable. `navrl-scenes static` runs one
 scene.
