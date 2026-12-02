@@ -117,6 +117,7 @@ src/
   metrics.py           success rate, near miss, penetration, clearance  (NumPy only)
   reward.py            the training reward equation, transcribed and testable
   run_scenes.py        runs the three scenes with the policy, writes results/
+  demo_live.py         the same run, drawn in a window instead of written to PNGs
   navrl_pretrained/    vendored inference code + checkpoint (see ATTRIBUTION.md)
 tests/                 unittest suite, 49 tests
 results/               results.json, summary.csv, figure
@@ -127,7 +128,7 @@ MODIFICATIONS.md       what was changed relative to upstream NavRL, with line nu
 
 The split matters: `scenarios.py` and `metrics.py` have no torch dependency, so the
 geometry and the metric definitions are testable on any machine. Only
-`run_scenes.py` needs the deep learning stack.
+`run_scenes.py` and `demo_live.py` need the deep learning stack.
 
 ## Running the scenes
 
@@ -135,6 +136,16 @@ geometry and the metric definitions are testable on any machine. Only
 python src/run_scenes.py                          # all three scenes, ~6 minutes
 NO_FRAMES=1 python src/run_scenes.py              # numbers only, faster
 python src/run_scenes.py dynamic                  # one scene only
+```
+
+To watch it instead of reading a table, `demo_live.py` runs the same episode in an
+interactive window — six robots, trails, obstacles moving, arrival count in the
+title. It needs a display; there is nothing to render on a headless machine.
+
+```bash
+navrl-live                 # mixed field (default)
+navrl-live static
+navrl-live dynamic
 ```
 
 Then write the numbers back into `results/` (the script does this automatically) and,

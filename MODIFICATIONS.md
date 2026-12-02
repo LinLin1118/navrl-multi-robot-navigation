@@ -26,6 +26,7 @@ Two rules apply throughout:
 | `src/metrics.py` | **new** | mine |
 | `src/reward.py` | **new** (transcription of an upstream formula) | mine |
 | `src/run_scenes.py` | **new** (replaces the upstream demo script) | mine |
+| `src/demo_live.py` | **new** (interactive version of the same run) | mine |
 | `pyproject.toml` | **new** (packaging metadata) | mine |
 | `src/navrl_pretrained/__init__.py` | **new** (import shim, see section 7) | mine |
 | `tests/`, `results/`, `docs/`, `media/` | **new** | mine |
@@ -190,8 +191,19 @@ concatenated features, two 256-unit layers, Beta head) is in the README under
 ## 7. Packaging, without editing upstream
 
 `pyproject.toml` makes the repository installable (`pip install git+https://...`),
-so a reader does not have to clone it and wire up `sys.path`. Installing it adds one
-command, `navrl-scenes`.
+so a reader does not have to clone it and wire up `sys.path`. Installing it adds two
+commands:
+
+* `navrl-scenes` — the batch run, writes `results/results.json` and PNG frames.
+* `navrl-live` — the same episode drawn in an interactive matplotlib window, for
+  showing the policy instead of tabulating it. Needs a display; `navrl-live static`
+  and `navrl-live dynamic` pick one scene.
+
+`demo_live.py` is the only module that adds a graphical front-end, and it is
+deliberately thin: it calls the same `scenarios.py` samplers, the same `agent.plan()`
+and the same `safety_filter()`, and redraws the canvas once per step. If the numbers
+in `results.json` are right, what the window shows is right, because it is the same
+code path.
 
 Two files exist only for that reason, and neither touches an upstream line:
 
