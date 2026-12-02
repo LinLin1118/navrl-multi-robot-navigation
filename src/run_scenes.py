@@ -15,16 +15,21 @@ import torch
 from utils import get_robot_state, get_ray_cast, get_dyn_obs_state
 from agent import Agent
 
+import scenarios as sc
+from scenarios import (make_robots, make_static, make_dynamic, radii,
+                       safety_filter, step_dynamic)
+
 DEVICE = torch.device("cpu")
 SEED = 0
 np.random.seed(SEED)
 
 MAP = 18.0
-DT = 0.1
-DT_SIM = 0.02          # 5 policy decisions per rendered frame would be slow; keep 1:1
-STEPS = 560
-GOAL_R = 0.6
-N_ROBOTS = 6
+# Geometry constants come from scenarios.py so the tested module and the runner
+# cannot drift apart; only the rendering / sensor settings live here.
+DT = sc.DT
+STEPS = sc.STEPS
+GOAL_R = sc.GOAL_RADIUS
+N_ROBOTS = sc.N_ROBOTS
 LIDAR_RANGE = 4.0
 HRES = 10.0
 VFOV = [-10.0, 0.0, 10.0, 20.0]
@@ -34,102 +39,6 @@ OUTROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "r
 COLORS = [cm.tab10(i) for i in range(10)]
 DYN_PALETTE = ["#f2c14e", "#f4a07a", "#c9a7e0", "#8fd3c7", "#eda3c0",
                "#b9d48b", "#9bb7e0", "#f0b7a4", "#a9d6e5", "#d9c27a"]
-
-
-def make_robots(rng):
-    starts, goals = [], []
-    while len(starts) < N_ROBOTS:
-        p = rng.uniform([-15, -15], [15, 15])
-        if any(np.hypot(*(p - s)) < 4.5 for s in starts):
-            continue
-        starts.append(p)
-    while len(goals) < N_ROBOTS:
-        p = rng.uniform([-15, -15], [15, 15])
-        if any(np.hypot(*(p - g)) < 4.0 for g in goals):
-            continue
-        if np.hypot(*(p - starts[len(goals)])) < 12.0:
-            continue
-        goals.append(p)
-    vels = [np.zeros(2) for _ in range(N_ROBOTS)]
-    dirs = [goals[i] - starts[i] for i in range(N_ROBOTS)]
-    return starts, goals, vels, dirs
-
-
-def make_static(n, starts, goals, rng):
-    obs = []
-    tries = 0
-    while len(obs) < n and tries < 20000:
-        tries += 1
-        x = rng.uniform(-14, 14)
-        y = rng.uniform(-12.5, 12.5)
-        r = rng.uniform(0.6, 1.1)
-        if any(np.hypot(x - o[0], y - o[1]) < r + o[2] + 2.0 for o in obs):
-            continue
-        if any(np.hypot(x - p[0], y - p[1]) < r + 2.0 for p in starts + goals):
-            continue
-        obs.append((x, y, r))
-    return obs
-
-
-def make_dynamic(n, rng):
-    pos = []
-    vel = []
-    for _ in range(n):
-        while True:
-            x = rng.uniform(-15, 15)
-            y = rng.uniform(-13, 13)
-            if all(np.hypot(x - p[0], y - p[1]) > 1.6 for p in pos):
-                break
-        pos.append(np.array([x, y]))
-        ang = rng.uniform(0, 2 * np.pi)
-        sp = rng.uniform(0.5, 1.5)
-        vel.append(np.array([np.cos(ang), np.sin(ang)]) * sp)
-    return pos, vel
-
-
-def radii(n_dyn, rng):
-    return [rng.uniform(0.34, 0.5) for _ in range(n_dyn)]
-
-
-def safety_filter(pos, vel, static, dyn_pos, dyn_r, margin=0.35):
-    """Refuse a step that would end inside an obstacle: brake and slide instead."""
-    nxt = pos + vel * DT
-    if not (np.all(np.abs(nxt) < 17.5)):
-        return np.zeros(2)
-    hit = []
-    for (ox, oy, orr) in static:
-        if np.hypot(nxt[0] - ox, nxt[1] - oy) < orr + margin:
-            hit.append(np.array([ox, oy]))
-    for p, r in zip(dyn_pos, dyn_r):
-        if np.hypot(nxt[0] - p[0], nxt[1] - p[1]) < r + margin:
-            hit.append(np.array(p))
-    if not hit:
-        return vel
-    # steer around the nearest blocking object
-    c = min(hit, key=lambda q: np.hypot(*(q - pos)))
-    away = pos - c
-    n = np.linalg.norm(away) + 1e-9
-    away /= n
-    tangent = np.array([-away[1], away[0]])
-    if np.dot(tangent, vel) < 0:
-        tangent = -tangent
-    return 0.45 * vel + 0.9 * tangent
-
-
-def step_dynamic(pos, vel, rng, t):
-    for i in range(len(pos)):
-        if (t % 40) == 0:
-            ang = rng.uniform(0, 2 * np.pi)
-            sp = rng.uniform(0.5, 1.5)
-            vel[i] = np.array([np.cos(ang), np.sin(ang)]) * sp
-        pos[i] = pos[i] + vel[i] * DT
-        for k in range(2):
-            if pos[i][k] > 15:
-                pos[i][k] = 15
-                vel[i][k] = -abs(vel[i][k])
-            if pos[i][k] < -15:
-                pos[i][k] = -15
-                vel[i][k] = abs(vel[i][k])
 
 
 def run(scenario, n_dyn, n_static, outdir, seed):
@@ -288,9 +197,9 @@ def run(scenario, n_dyn, n_static, outdir, seed):
 if __name__ == "__main__":
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     runs = [
-        ("Static Obstacles (15)", "15 Static Obstacles", 0, 15, 202),
-        ("Dynamic Obstacles (15)", "15 Dynamic Obstacles", 15, 0, 101),
-        ("Mixed Obstacles (15)", "Mixed 8 Dynamic + 7 Static Obstacles", 8, 7, 303),
+        ("Static (15)", "Static (15)", 0, 15, 202),
+        ("Dynamic (15)", "Dynamic (15)", 15, 0, 101),
+        ("Mixed (15)", "Mixed (15)", 8, 7, 303),
     ]
     results = []
     for key, label, nd, ns, seed in runs:
