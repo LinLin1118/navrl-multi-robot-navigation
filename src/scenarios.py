@@ -30,6 +30,19 @@ DYN_RADIUS = (0.34, 0.5)
 DYN_TURN_EVERY = 40      # steps between random heading changes
 
 
+def speed_up_dynamic(scale):
+    """Multiply the moving-obstacle speed range, in place.
+
+    Used to record the faster-obstacle clips: the geometry, the seeds and the policy
+    stay identical, only the speed range changes, so a slower run and a faster run are
+    comparable frame for frame.
+    """
+    global DYN_SPEED
+    low, high = DYN_SPEED
+    DYN_SPEED = (low * scale, high * scale)
+    return DYN_SPEED
+
+
 def make_robots(rng, n=N_ROBOTS):
     """Sample start and goal positions with the separation rules of the paper setup."""
     starts, goals = [], []

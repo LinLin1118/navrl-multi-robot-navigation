@@ -22,16 +22,63 @@ body contact, or step limit), which takes 11–18 s of simulated time here, and 
 frames are played back at 6 fps.
 
 <p align="center">
-  <img src="media/nav_Static.gif" width="32%" alt="Static obstacles" />
-  <img src="media/nav_Dynamic.gif" width="32%" alt="Dynamic obstacles" />
-  <img src="media/nav_Mixed.gif" width="32%" alt="Mixed obstacles" />
+  <a href="media/nav_Static.mp4"><img src="media/nav_Static.gif" width="100%" alt="Static obstacles" /></a>
 </p>
+<p align="center"><b>Static (15)</b> — click the clip for the full-quality MP4</p>
+
+<p align="center">
+  <a href="media/nav_Dynamic.mp4"><img src="media/nav_Dynamic.gif" width="100%" alt="Dynamic obstacles" /></a>
+</p>
+<p align="center"><b>Dynamic (15)</b> — click the clip for the full-quality MP4</p>
+
+<p align="center">
+  <a href="media/nav_Mixed.mp4"><img src="media/nav_Mixed.gif" width="100%" alt="Mixed obstacles" /></a>
+</p>
+<p align="center"><b>Mixed (7 static + 8 moving)</b> — click the clip for the full-quality MP4</p>
 
 | Scenario | Static | Dynamic | Recording |
 |---|---|---|---|
 | Static (15) | 15 | 0 | [nav_Static.mp4](media/nav_Static.mp4) |
 | Dynamic (15) | 0 | 15 | [nav_Dynamic.mp4](media/nav_Dynamic.mp4) |
 | Mixed (7+8) | 7 | 8 | [nav_Mixed.mp4](media/nav_Mixed.mp4) |
+
+GitHub renders a GIF inline but cannot play an MP4 inside a README, so the clips are
+embedded as GIFs at full width — wide enough to read the step counter and the outcome
+counters in each title — and each one links to the MP4 for frame-accurate playback.
+
+## The same scene with faster moving obstacles
+
+The moving obstacles default to 0.5–1.5 m/s. The three clips below are the *same*
+dynamic scene (same seeds, same starts, same goals, same policy) with that range
+multiplied by 1.5, 2 and 3, recorded with `DYN_SPEED_SCALE`, so the only variable is
+how fast the obstacles travel:
+
+| Clip | Obstacle speed | Success | Collision | Mean arrival (s) |
+|---|---|---|---|---|
+| [x1.5](media/nav_Dynamic_x1.5.mp4) | 0.75–2.25 m/s | 83.3 % | 16.7 % | 9.42 |
+| [x2](media/nav_Dynamic_x2.mp4) | 1.0–3.0 m/s | 66.7 % | 33.3 % | 9.48 |
+| [x3](media/nav_Dynamic_x3.mp4) | 1.5–4.5 m/s | 50.0 % | 50.0 % | 8.57 |
+
+<p align="center">
+  <a href="media/nav_Dynamic_x1.5.mp4"><img src="media/nav_Dynamic_x1.5.gif" width="100%" alt="Dynamic obstacles at 1.5x speed" /></a>
+</p>
+<p align="center"><b>x1.5</b> — 0.75–2.25 m/s</p>
+
+<p align="center">
+  <a href="media/nav_Dynamic_x2.mp4"><img src="media/nav_Dynamic_x2.gif" width="100%" alt="Dynamic obstacles at 2x speed" /></a>
+</p>
+<p align="center"><b>x2</b> — 1.0–3.0 m/s</p>
+
+<p align="center">
+  <a href="media/nav_Dynamic_x3.mp4"><img src="media/nav_Dynamic_x3.gif" width="100%" alt="Dynamic obstacles at 3x speed" /></a>
+</p>
+<p align="center"><b>x3</b> — 1.5–4.5 m/s</p>
+
+Each row is one episode of six robots, so a single collision moves the rate by
+16.7 points; the point of the three clips is the direction, not the third digit. The
+policy is unchanged throughout, and it degrades in a straight line with obstacle
+speed: at 3x the robots are still faster than the obstacles, but the safety layer
+looks one step ahead and that step is now worth three times as much ground.
 
 The coloured dots are the six robots, the pale dots are obstacles (moving in the
 dynamic and mixed scenes), the stars are the goals and the lines are the paths

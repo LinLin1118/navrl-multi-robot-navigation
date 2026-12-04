@@ -87,6 +87,8 @@ reference only and is not called.
 | What | Where |
 |---|---|
 | Speed range 0.5–1.5 m/s | `src/scenarios.py:28` (`DYN_SPEED`) |
+| Speed multiplier for the fast clips | `src/scenarios.py:33` (`speed_up_dynamic`), driven by `DYN_SPEED_SCALE` |
+| Episode count for a clip | `EPISODES=1` with frames on; `DYN_SPEED_SCALE` read at `src/run_scenes.py:256` |
 | Radius range 0.34–0.5 m | `src/scenarios.py:29` (`DYN_RADIUS`) |
 | Heading change interval, 40 steps = 4 s | `src/scenarios.py:30` (`DYN_TURN_EVERY`) |
 | Initial position / heading / speed | `src/scenarios.py:79` (`make_dynamic`) |
@@ -280,5 +282,6 @@ Two traps worth knowing, both fixed in `requirements.txt`:
 * The static obstacle sampler may return fewer obstacles than requested if the
   rejection loop exhausts its 20 000 tries. It has not happened with the seeds used
   here, but it is a silent failure mode rather than an error.
+
 
 

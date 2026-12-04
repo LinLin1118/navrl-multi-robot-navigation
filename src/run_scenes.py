@@ -253,6 +253,10 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     which = argv[0] if argv else "all"
     episodes = int(os.environ.get("EPISODES", EPISODES))
+    scale = float(os.environ.get("DYN_SPEED_SCALE", "1.0"))
+    if scale != 1.0:
+        print("dynamic obstacle speed range scaled to %s" % (sc.speed_up_dynamic(scale),),
+              flush=True)
 
     scenes = [
         ("Static (15)", 0, 15),
@@ -263,7 +267,7 @@ def main(argv=None):
     all_rows = []
     scene_summaries = []
     for name, n_dyn, n_static in scenes:
-        if which != "all" and which != name:
+        if which != "all" and which.lower() not in name.lower():
             continue
         rows = []
         for ep in range(episodes):
