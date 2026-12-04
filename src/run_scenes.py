@@ -56,6 +56,7 @@ HRES = 10.0
 VFOV = [-10.0, 0.0, 10.0, 20.0]
 
 EPISODES = 10          # per scene
+SUBFRAMES = 3          # drawn frames per policy step; 3 x 10 Hz = 30 fps in the video
 SEEDS = {              # first episode seed of each scene; episode k uses seed + k
     "Static (15)": 202,
     "Dynamic (15)": 101,
@@ -97,6 +98,7 @@ def run_episode(scene, n_dyn, n_static, seed, outdir=None, record_frames=False):
     status = [None] * N_ROBOTS
     arrival = [None] * N_ROBOTS
     min_clear = [np.inf] * N_ROBOTS
+    min_peer = [np.inf] * N_ROBOTS
     path_len = [0.0] * N_ROBOTS
     terms = {k: [0.0] * N_ROBOTS for k in
              ("goal_progress", "alive_bonus", "static_safety", "dynamic_safety",
@@ -147,8 +149,11 @@ def run_episode(scene, n_dyn, n_static, seed, outdir=None, record_frames=False):
     else:
         trajs = [[p.copy()] for p in positions]
 
+    frame_idx = 0
     for step in range(STEPS):
         t = step * DT
+        prev_positions = [p.copy() for p in positions]
+        prev_dyn = [np.array(d, dtype=float) for d in dyn_pos]
         if n_dyn:
             sc.step_dynamic(dyn_pos, dyn_vel, rng, step)
             if artists:
@@ -200,6 +205,17 @@ def run_episode(scene, n_dyn, n_static, seed, outdir=None, record_frames=False):
             vels[i] = vel
             (frames if artists else trajs)[i].append(positions[i].copy())
 
+        # pairwise distances, taken before this step's outcomes are decided, and only
+        # while a robot is still running: once it has finished, another robot passing
+        # close by afterwards is not its own contact
+        for i in range(N_ROBOTS):
+            for j in range(i + 1, N_ROBOTS):
+                d = float(np.linalg.norm(positions[i] - positions[j]))
+                if status[i] is None:
+                    min_peer[i] = min(min_peer[i], d)
+                if status[j] is None:
+                    min_peer[j] = min(min_peer[j], d)
+
         # --- outcomes: body contact with a static or a moving obstacle ---
         for i in range(N_ROBOTS):
             if status[i] is not None:
@@ -215,16 +231,30 @@ def run_episode(scene, n_dyn, n_static, seed, outdir=None, record_frames=False):
                     status[i] = status[j] = "collision"
 
         if artists:
-            for i in range(N_ROBOTS):
-                artists["dots"][i].set_data([positions[i][0]], [positions[i][1]])
-                tr = np.array(frames[i])
-                artists["lines"][i].set_data(tr[:, 0], tr[:, 1])
-            artists["header"].set_text(
-                "%s - step %d - %.1f s - success %d - collision %d - timeout %d"
-                % (scene, step, t, status.count("success"),
-                   status.count("collision"), status.count("timeout")))
-            if not os.environ.get("NO_FRAMES"):
-                fig.savefig(os.path.join(outdir, "f_%04d.png" % step), dpi=100)
+            # One policy step is 0.1 s. Drawing only those 10 frames per second looks
+            # like a slideshow, so each step is drawn SUBFRAMES times with the robot
+            # and obstacle positions interpolated in between. The simulation itself is
+            # untouched: this is a display aid, and every drawn state lies on the
+            # straight segment between two real states.
+            for k in range(1, SUBFRAMES + 1):
+                alpha = k / SUBFRAMES
+                for i in range(N_ROBOTS):
+                    x = prev_positions[i] + alpha * (positions[i] - prev_positions[i])
+                    artists["dots"][i].set_data([x[0]], [x[1]])
+                if n_dyn:
+                    for i, disc in enumerate(artists["dyn"]):
+                        x = prev_dyn[i] + alpha * (dyn_pos[i] - prev_dyn[i])
+                        disc.set_center((x[0], x[1]))
+                for i in range(N_ROBOTS):
+                    tr = np.array(frames[i])
+                    artists["lines"][i].set_data(tr[:, 0], tr[:, 1])
+                artists["header"].set_text(
+                    "%s - step %d - %.1f s - success %d - collision %d - timeout %d"
+                    % (scene, step, t, status.count("success"),
+                       status.count("collision"), status.count("timeout")))
+                if not os.environ.get("NO_FRAMES"):
+                    fig.savefig(os.path.join(outdir, "f_%04d.png" % frame_idx), dpi=100)
+                frame_idx += 1
 
         if all(status[i] is not None for i in range(N_ROBOTS)):
             break
@@ -243,6 +273,8 @@ def run_episode(scene, n_dyn, n_static, seed, outdir=None, record_frames=False):
     rows = [dict(seed=seed, robot=i + 1, status=status[i],
                  arrival=arrival[i], path_length=round(path_len[i], 3),
                  min_clearance=round(float(min_clear[i]), 3),
+                 min_peer_distance=(round(float(min_peer[i]), 3)
+                                    if np.isfinite(min_peer[i]) else None),
                  reward_total=round(total[i], 2),
                  **{k: round(terms[k][i], 2) for k in terms})
             for i in range(N_ROBOTS)]
@@ -253,10 +285,6 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     which = argv[0] if argv else "all"
     episodes = int(os.environ.get("EPISODES", EPISODES))
-    scale = float(os.environ.get("DYN_SPEED_SCALE", "1.0"))
-    if scale != 1.0:
-        print("dynamic obstacle speed range scaled to %s" % (sc.speed_up_dynamic(scale),),
-              flush=True)
 
     scenes = [
         ("Static (15)", 0, 15),
@@ -303,8 +331,9 @@ def main(argv=None):
 
     if all_rows:
         keys = ["scenario", "episode", "seed", "robot", "status", "arrival",
-                "path_length", "min_clearance", "reward_total", "goal_progress",
-                "alive_bonus", "static_safety", "dynamic_safety", "smoothness", "height"]
+                "path_length", "min_clearance", "min_peer_distance", "reward_total",
+                "goal_progress", "alive_bonus", "static_safety", "dynamic_safety",
+                "smoothness", "height"]
         with open(os.path.join(RESULTS_DIR, "episodes.csv"), "w", newline="",
                   encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=keys)

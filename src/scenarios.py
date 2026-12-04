@@ -25,31 +25,25 @@ GOAL_MIN_SEP = 4.0       # goals must be at least this far apart
 GOAL_MIN_DIST = 12.0     # every goal must be at least this far from its own start
 
 STATIC_RADIUS = (0.6, 1.1)
-DYN_SPEED = (0.5, 1.5)
+DYN_SPEED = (1.0, 3.0)   # twice the previous 0.5-1.5 m/s, at the reviewer's request
 DYN_RADIUS = (0.34, 0.5)
 DYN_TURN_EVERY = 40      # steps between random heading changes
 
 
-def speed_up_dynamic(scale):
-    """Multiply the moving-obstacle speed range, in place.
-
-    Used to record the faster-obstacle clips: the geometry, the seeds and the policy
-    stay identical, only the speed range changes, so a slower run and a faster run are
-    comparable frame for frame.
-    """
-    global DYN_SPEED
-    low, high = DYN_SPEED
-    DYN_SPEED = (low * scale, high * scale)
-    return DYN_SPEED
-
-
 def make_robots(rng, n=N_ROBOTS):
-    """Sample start and goal positions with the separation rules of the paper setup."""
+    """Sample starts on the left half and goals on the right half.
+
+    Left-to-right traffic is a reading aid as much as a scenario choice: with every
+    path running the same way, a still frame shows at a glance where a robot came from
+    and where it is heading. Starts stay inside x in [-15, -6] and goals inside
+    x in [6, 15], so the 12 m minimum trip length holds by construction; the y range
+    and the separation rules are unchanged.
+    """
     starts, goals = [], []
     guard = 0
     while len(starts) < n and guard < 100000:
         guard += 1
-        p = rng.uniform([-15, -15], [15, 15])
+        p = rng.uniform([-15, -13], [-6, 13])
         if any(np.hypot(*(p - s)) < START_MIN_SEP for s in starts):
             continue
         starts.append(p)
@@ -57,7 +51,7 @@ def make_robots(rng, n=N_ROBOTS):
     guard = 0
     while len(goals) < n and guard < 100000:
         guard += 1
-        p = rng.uniform([-15, -15], [15, 15])
+        p = rng.uniform([6, -13], [15, 13])
         if any(np.hypot(*(p - g)) < GOAL_MIN_SEP for g in goals):
             continue
         if np.hypot(*(p - starts[len(goals)])) < GOAL_MIN_DIST:

@@ -16,10 +16,13 @@ repository rather than running it.
 
 ## Demos
 
-Three scenarios, the same policy, 6 robots and 15 obstacles each. Each clip is
-episode 1 of its scene: the simulation runs until every robot has finished (goal,
-body contact, or step limit), which takes 11–18 s of simulated time here, and the
-frames are played back at 6 fps.
+Three scenarios, the same policy, 6 robots and 15 obstacles each. Starts sit in the
+left half of the field and goals in the right half, so every trip runs left to right
+and a still frame is readable at a glance. Moving obstacles travel at 1.0–3.0 m/s.
+
+Each clip is episode 1 of its scene: the simulation runs until every robot has
+finished (goal, body contact, or step limit), and the frames are played back at
+24 fps.
 
 <p align="center">
   <a href="media/nav_Static.mp4"><img src="media/nav_Static.gif" width="100%" alt="Static obstacles" /></a>
@@ -46,46 +49,26 @@ GitHub renders a GIF inline but cannot play an MP4 inside a README, so the clips
 embedded as GIFs at full width — wide enough to read the step counter and the outcome
 counters in each title — and each one links to the MP4 for frame-accurate playback.
 
-## The same scene with faster moving obstacles
+## Where the starts and the goals are set
 
-The moving obstacles default to 0.5–1.5 m/s. The three clips below are the *same*
-dynamic scene (same seeds, same starts, same goals, same policy) with that range
-multiplied by 1.5, 2 and 3, recorded with `DYN_SPEED_SCALE`, so the only variable is
-how fast the obstacles travel:
+One function, `make_robots()` in `src/scenarios.py:33`, samples both. Starts are drawn
+from `x ∈ [-15, -6]` at line 46 (left half, any `y ∈ [-13, 13]`), goals from
+`x ∈ [6, 15]` at line 54 (right half), and the direction vector each robot is steered
+by is `goal - start`, built at line 66.
 
-| Clip | Obstacle speed | Success | Collision | Mean arrival (s) |
-|---|---|---|---|---|
-| [x1.5](media/nav_Dynamic_x1.5.mp4) | 0.75–2.25 m/s | 83.3 % | 16.7 % | 9.42 |
-| [x2](media/nav_Dynamic_x2.mp4) | 1.0–3.0 m/s | 66.7 % | 33.3 % | 9.48 |
-| [x3](media/nav_Dynamic_x3.mp4) | 1.5–4.5 m/s | 50.0 % | 50.0 % | 8.57 |
+The rules around them are module constants at the top of the same file:
 
-<p align="center">
-  <a href="media/nav_Dynamic_x1.5.mp4"><img src="media/nav_Dynamic_x1.5.gif" width="100%" alt="Dynamic obstacles at 1.5x speed" /></a>
-</p>
-<p align="center"><b>x1.5</b> — 0.75–2.25 m/s</p>
+| Constant | Value | Line |
+|---|---|---|
+| Start-to-start separation | >= 4.5 m | `scenarios.py:23` |
+| Goal-to-goal separation | >= 4.0 m | `scenarios.py:24` |
+| Goal distance from its own start | >= 12 m (holds by construction, left vs right half) | `scenarios.py:25` |
+| Arrival radius | 0.6 m | `scenarios.py:19` |
 
-<p align="center">
-  <a href="media/nav_Dynamic_x2.mp4"><img src="media/nav_Dynamic_x2.gif" width="100%" alt="Dynamic obstacles at 2x speed" /></a>
-</p>
-<p align="center"><b>x2</b> — 1.0–3.0 m/s</p>
-
-<p align="center">
-  <a href="media/nav_Dynamic_x3.mp4"><img src="media/nav_Dynamic_x3.gif" width="100%" alt="Dynamic obstacles at 3x speed" /></a>
-</p>
-<p align="center"><b>x3</b> — 1.5–4.5 m/s</p>
-
-Each row is one episode of six robots, so a single collision moves the rate by
-16.7 points; the point of the three clips is the direction, not the third digit. The
-policy is unchanged throughout, and it degrades in a straight line with obstacle
-speed: at 3x the robots are still faster than the obstacles, but the safety layer
-looks one step ahead and that step is now worth three times as much ground.
-
-The coloured dots are the six robots, the pale dots are obstacles (moving in the
-dynamic and mixed scenes), the stars are the goals and the lines are the paths
-already taken. A robot that touches an obstacle stops and is marked, exactly as in
-the statistics below. The plot is a top-down view rendered with matplotlib, so it
-needs no GPU and no Isaac Sim; every position in it is the simulated state at that
-step.
+The runner consumes exactly this one call — `starts, goals, vels, dirs =
+sc.make_robots(rng)` at `src/run_scenes.py:91` — and nothing else in the code base
+places a start or a goal. `demo_live.py` calls the same function, so the window and the
+tables describe the same fields.
 
 ## Results
 
@@ -95,9 +78,9 @@ budget — and the three are mutually exclusive.
 
 | Scenario | Static | Dynamic | Runs | Success | Collision | Timeout | Mean arrival (s) | Mean clearance (m) |
 |---|---|---|---|---|---|---|---|---|
-| Static (15) | 15 | 0 | 60 | **100.0 %** | 0.0 % | 0.0 % | 10.64 | 0.87 |
-| Dynamic (15) | 0 | 15 | 60 | **90.0 %** | 10.0 % | 0.0 % | 12.04 | 1.14 |
-| Mixed (15) | 7 | 8 | 60 | **96.7 %** | 3.3 % | 0.0 % | 11.49 | 0.98 |
+| Static (15) | 15 | 0 | 60 | **95.0 %** | 5.0 % | 0.0 % | 12.48 | 0.65 |
+| Dynamic (15) | 0 | 15 | 60 | **68.3 %** | 31.7 % | 0.0 % | 13.99 | 0.74 |
+| Mixed (15) | 7 | 8 | 60 | **80.0 %** | 18.3 % | 1.7 % | 13.01 | 0.69 |
 
 <p align="center">
   <img src="results/fig_nav_scenarios.png" width="92%" alt="Scenario results" />
@@ -105,8 +88,10 @@ budget — and the three are mutually exclusive.
 
 A run counts as a collision as soon as the **body** touches an obstacle: the robot
 has a 0.25 m radius, so the threshold is a centre-to-surface clearance of 0.25 m, not
-"the centre is inside the circle". The strict reading is deliberate — the loose one
-hides contacts the body actually makes. Success means arriving within 0.6 m of the
+"the centre is inside the circle". Two robots within 0.5 m of each other both end
+their runs; a robot that has already reached its goal stops and is no longer treated
+as an obstacle. The strict reading is deliberate — the loose one hides contacts the
+body actually makes. Success means arriving within 0.6 m of the
 goal. Timeouts never occur because the 56 s budget is far longer than the 15–20 s a
 run takes. Per-run rows, including the reward terms, are in
 `results/episodes.csv`; the aggregates are in `results/results.json`.
@@ -134,13 +119,13 @@ Mean per-episode contribution per robot, for the runs in `results/`:
 
 | Term | Static | Dynamic | Mixed | Why it has this shape |
 |---|---|---|---|---|
-| Goal progress `v · ĝ` | 193.0 | 165.6 | 192.8 | the only term that rewards getting closer; a hovering robot earns nothing from it |
-| Alive bonus `+1` | 106.4 | 110.4 | 114.3 | keeps the return positive while alive; constant, so it cannot be farmed by loitering |
-| Static safety `mean log d_lidar` | 138.3 | 153.0 | 154.4 | logarithmic, so it saturates at the 4 m range and one close beam dominates |
-| Dynamic safety `mean log d_dyn` | 0.0 | 67.1 | 51.6 | same shape over the K = 5 nearest moving obstacles; omitted when a scene has none |
-| Smoothness `−0.1 ‖Δv‖` | −1.2 | −2.3 | −1.7 | penalises acceleration, not speed, so fast but steady flight stays cheap |
+| Goal progress `v · ĝ` | 226.7 | 192.2 | 212.4 | the only term that rewards getting closer; a hovering robot earns nothing from it |
+| Alive bonus `+1` | 124.9 | 123.5 | 130.5 | keeps the return positive while alive; constant, so it cannot be farmed by loitering |
+| Static safety `mean log d_lidar` | 162.3 | 171.3 | 175.1 | logarithmic, so it saturates at the 4 m range and one close beam dominates |
+| Dynamic safety `mean log d_dyn` | 0.0 | 75.3 | 50.7 | same shape over the K = 5 nearest moving obstacles; omitted when a scene has none |
+| Smoothness `−0.1 ‖Δv‖` | −1.7 | −2.5 | −4.1 | penalises acceleration, not speed, so fast but steady flight stays cheap |
 | Height penalty | 0.0 | 0.0 | 0.0 | zero inside ±0.2 m of the flight altitude; inactive in this 2-D adaptation |
-| **Total per robot** | **436.5** | **493.9** | **511.3** | |
+| **Total per robot** | **512.3** | **559.9** | **564.6** | |
 
 In the formula, $v_t$ is the world-frame velocity command, $\hat{g}_t$ the unit vector
 to the goal, $\lambda_{t,w,h}$ the $36 \times 4$ LiDAR **gap** image with $r_{\max}=4$ m
@@ -314,7 +299,7 @@ the distribution mean is used.
   a robot that comes within 0.25 m of an obstacle surface ends its run, and two robots
   within 0.5 m of each other both end theirs. Success, collision and timeout are
   mutually exclusive, so the three rates always sum to 100 %.
-* The 10 % collision rate in the dynamic scene is real behaviour, not a metric
+* The 31.7 % collision rate in the dynamic scene is real behaviour, not a metric
   artefact: the safety filter only vetoes the robot's own next step and assumes the
   obstacles stay where they are, so a fast lateral approach can still close the gap
   between two decisions.
@@ -343,4 +328,6 @@ the distribution mean is used.
 
 The inference code and the checkpoint in `src/navrl_pretrained/` come from the NavRL
 project (Zhefan Xu, MIT licence). See `ATTRIBUTION.md` for the exact files.
+
+
 

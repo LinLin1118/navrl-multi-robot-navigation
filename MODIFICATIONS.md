@@ -82,13 +82,29 @@ The upstream alternative is `src/navrl_pretrained/env.py:5`
 (`generate_obstacles_grid`, a 10 x 10 grid with radius 0.3–0.5 m). It is kept for
 reference only and is not called.
 
+## 2b. Where the starts and the goals are set
+
+`src/scenarios.py:33` (`make_robots`) is the only place that places them.
+
+| What | Where |
+|---|---|
+| Start position | `scenarios.py:46` — `rng.uniform([-15, -13], [-6, 13])`, i.e. the left half |
+| Goal position | `scenarios.py:54` — `rng.uniform([6, -13], [15, 13])`, i.e. the right half |
+| Steering direction | `scenarios.py:66` — `dirs = goals[i] - starts[i]` |
+| Start separation rule | `scenarios.py:23` (`START_MIN_SEP = 4.5`) |
+| Goal separation rule | `scenarios.py:24` (`GOAL_MIN_SEP = 4.0`) |
+| Trip length rule | `scenarios.py:25` (`GOAL_MIN_DIST = 12.0`) |
+| Who calls it | `src/run_scenes.py:91` and `src/demo_live.py` |
+
+Left-to-right traffic is deliberate: starts in the left half and goals in the right
+half make the 12 m minimum trip hold by construction and make a still frame readable
+without a caption. Nothing else in the repository places a start or a goal.
+
 ## 3. Where the dynamic obstacles are
 
 | What | Where |
 |---|---|
-| Speed range 0.5–1.5 m/s | `src/scenarios.py:28` (`DYN_SPEED`) |
-| Speed multiplier for the fast clips | `src/scenarios.py:33` (`speed_up_dynamic`), driven by `DYN_SPEED_SCALE` |
-| Episode count for a clip | `EPISODES=1` with frames on; `DYN_SPEED_SCALE` read at `src/run_scenes.py:256` |
+| Speed range 1.0–3.0 m/s | `src/scenarios.py:28` (`DYN_SPEED`) |
 | Radius range 0.34–0.5 m | `src/scenarios.py:29` (`DYN_RADIUS`) |
 | Heading change interval, 40 steps = 4 s | `src/scenarios.py:30` (`DYN_TURN_EVERY`) |
 | Initial position / heading / speed | `src/scenarios.py:79` (`make_dynamic`) |
@@ -188,7 +204,7 @@ Middle: the value. Right: the line that sets it.
 | Goal separation | >= 4.0 m | `scenarios.py:24` |
 | Goal distance from own start | >= 12 m | `scenarios.py:25` |
 | Static obstacle radius | 0.6–1.1 m | `scenarios.py:27` |
-| Dynamic obstacle speed | 0.5–1.5 m/s | `scenarios.py:28` |
+| Dynamic obstacle speed | 1.0–3.0 m/s | `scenarios.py:28` |
 | Dynamic obstacle radius | 0.34–0.5 m | `scenarios.py:29` |
 | Heading / speed re-draw | every 40 steps (4 s) | `scenarios.py:30` |
 | LiDAR | 36 x 4 beams, range 4 m, 10 deg, vfov -10/0/10/20 | `run_scenes.py:54-56` |
@@ -259,8 +275,8 @@ afterwards with ffmpeg (command in the README).
 Verified 2026-12-02 by running from a fresh checkout in the CPU-only Ubuntu 22.04 VM
 on the pinned stack (Python 3.10, torch 2.3.1+cpu, numpy 1.26.4, matplotlib 3.10.9,
 tensordict 0.4.0, torchrl 0.4.0, einops 0.8.2): the three scenes come out at
-100.0 % / 90.0 % / 96.7 % success with 0.0 % / 10.0 % / 3.3 % collisions and mean
-clearances 0.87 / 1.14 / 0.98 m, and the 54 tests pass.
+95.0 % / 68.3 % / 80.0 % success with 5.0 % / 31.7 % / 18.3 % collisions and mean
+clearances 0.65 / 0.74 / 0.69 m, and the 54 tests pass.
 
 Two traps worth knowing, both fixed in `requirements.txt`:
 
@@ -282,6 +298,9 @@ Two traps worth knowing, both fixed in `requirements.txt`:
 * The static obstacle sampler may return fewer obstacles than requested if the
   rejection loop exhausts its 20 000 tries. It has not happened with the seeds used
   here, but it is a silent failure mode rather than an error.
+
+
+
 
 
 
