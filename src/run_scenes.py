@@ -285,6 +285,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     which = argv[0] if argv else "all"
     episodes = int(os.environ.get("EPISODES", EPISODES))
+    first = int(os.environ.get("EPISODE_START", 0))
 
     scenes = [
         ("Static (15)", 0, 15),
@@ -298,13 +299,13 @@ def main(argv=None):
         if which != "all" and which.lower() not in name.lower():
             continue
         rows = []
-        for ep in range(episodes):
+        for ep in range(first, first + episodes):
             seed = SEEDS[name] + ep
             outdir = os.path.join(OUTROOT, name.split(" ")[0])
             print("=== %s  episode %d/%d  seed %d" % (name, ep + 1, episodes, seed),
                   flush=True)
             rows += run_episode(name, n_dyn, n_static, seed, outdir=outdir,
-                                record_frames=(ep == 0))
+                                record_frames=(ep == first))
         all_rows += [dict(scenario=name, episode=k // N_ROBOTS, **r)
                      for k, r in enumerate(rows)]
         summ = mt.summarise([r["status"] for r in rows],
@@ -346,3 +347,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+

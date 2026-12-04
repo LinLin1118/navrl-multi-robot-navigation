@@ -20,9 +20,10 @@ Three scenarios, the same policy, 6 robots and 15 obstacles each. Starts sit in 
 left half of the field and goals in the right half, so every trip runs left to right
 and a still frame is readable at a glance. Moving obstacles travel at 1.0–3.0 m/s.
 
-Each clip is episode 1 of its scene: the simulation runs until every robot has
-finished (goal, body contact, or step limit), and the frames are played back at
-24 fps.
+Each clip is one episode of its scene, and the one shown is the **median** outcome of
+that scene's ten episodes, not the best one: Static episode 2 (6/6 reach the goal),
+Dynamic episode 6 (5/6, one body contact), Mixed episode 2 (5/6, one body contact).
+The tables below average all ten; `EPISODE_START` replays a different one.
 
 <p align="center">
   <a href="media/nav_Static.mp4"><img src="media/nav_Static.gif" width="100%" alt="Static obstacles" /></a>
