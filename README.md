@@ -113,23 +113,44 @@ run takes. Per-run rows, including the reward terms, are in
 
 ## Reward, measured rather than quoted
 
-`src/reward.py` holds the equation; the runner evaluates it once per step on exactly
-the state the policy saw and sums the terms per robot. Mean per-episode contribution
-per robot:
+`src/reward.py` implements the equation the checkpoint was shaped by, transcribed from
+the upstream training environment (`isaac-training/training/scripts/env.py`, lines
+546–577 at commit `3725bcc`); `tests/test_reward.py` checks every term. The runner then
+evaluates it once per step on exactly the state the policy saw, so the table below is a
+measurement of these runs, not a restatement of the paper.
 
-| Term | Static | Dynamic | Mixed |
-|---|---|---|---|
-| Goal progress `v · ĝ` | 193.0 | 165.6 | 192.8 |
-| Alive bonus `+1` | 106.4 | 110.4 | 114.3 |
-| Static safety `mean log d_lidar` | 138.3 | 153.0 | 154.4 |
-| Dynamic safety `mean log d_dyn` (0 when no moving obstacle) | 0.0 | 67.1 | 51.6 |
-| Smoothness `−0.1 ‖Δv‖` | −1.2 | −2.3 | −1.7 |
-| Height penalty (inactive in 2-D) | 0.0 | 0.0 | 0.0 |
-| **Total per robot** | **436.5** | **493.9** | **511.3** |
+$$
+r_t \;=\; \underbrace{v_t \cdot \hat{g}_t}_{\text{goal progress}}
+\;+\; \underbrace{1}_{\text{step bonus}}
+\;+\; \underbrace{\frac{1}{WH}\sum_{w,h}
+      \log \operatorname{clamp}\!\left(r_{\max} - \lambda_{t,w,h},\ \epsilon,\ r_{\max}\right)}_{\text{static safety}}
+\;+\; \underbrace{\frac{1}{K}\sum_{k=1}^{K}
+      \log \operatorname{clamp}\!\left(\delta_{t,k},\ \epsilon,\ r_{\max}\right)}_{\text{dynamic safety (only if } K>0\text{)}}
+\;-\; \underbrace{0.1\,\lVert v_t - v_{t-1}\rVert}_{\text{smoothness}}
+\;-\; \underbrace{8\left[(z_t - z_{hi})_+^2 + (z_{lo} - z_t)_+^2\right]}_{\text{height penalty}}
+$$
 
-Two things this table says out loud: the safety terms are the largest single block
-after goal progress, and an episode that ends in a collision still collects most of
-its positive shaping reward, because the terminal collision penalty is commented out
+Mean per-episode contribution per robot, for the runs in `results/`:
+
+| Term | Static | Dynamic | Mixed | Why it has this shape |
+|---|---|---|---|---|
+| Goal progress `v · ĝ` | 193.0 | 165.6 | 192.8 | the only term that rewards getting closer; a hovering robot earns nothing from it |
+| Alive bonus `+1` | 106.4 | 110.4 | 114.3 | keeps the return positive while alive; constant, so it cannot be farmed by loitering |
+| Static safety `mean log d_lidar` | 138.3 | 153.0 | 154.4 | logarithmic, so it saturates at the 4 m range and one close beam dominates |
+| Dynamic safety `mean log d_dyn` | 0.0 | 67.1 | 51.6 | same shape over the K = 5 nearest moving obstacles; omitted when a scene has none |
+| Smoothness `−0.1 ‖Δv‖` | −1.2 | −2.3 | −1.7 | penalises acceleration, not speed, so fast but steady flight stays cheap |
+| Height penalty | 0.0 | 0.0 | 0.0 | zero inside ±0.2 m of the flight altitude; inactive in this 2-D adaptation |
+| **Total per robot** | **436.5** | **493.9** | **511.3** | |
+
+In the formula, $v_t$ is the world-frame velocity command, $\hat{g}_t$ the unit vector
+to the goal, $\lambda_{t,w,h}$ the $36 \times 4$ LiDAR **gap** image with $r_{\max}=4$ m
+(the upstream code stores $r_{\max}$ minus the distance, so $r_{\max}-\lambda$ recovers
+the distance to the surface), and $\delta_{t,k}$ the distance to the surface of the
+$k$-th nearest moving obstacle, clamped to the sensor range.
+
+Two things the measured table says out loud: the safety terms are the largest block
+after goal progress, and an episode that ends in a collision still collects most of its
+positive shaping reward, because the terminal collision penalty is commented out
 upstream. That is why a crashed run looks expensive in return even though it failed.
 
 ## Installation
@@ -266,46 +287,6 @@ goal separation, obstacle placement, arena bounds), the safety filter (a step in
 an obstacle is changed, a step outside the arena is stopped), the metric definitions,
 the reward equation below, and a consistency check on the shipped
 `results/results.json` so the report cannot drift away from the data.
-
-## Reward function
-
-The policy is not trained in this repository, so the reward is never evaluated at
-run time. It is documented here because the behaviour of the checkpoint is a direct
-consequence of how it was shaped, and because the equation should be readable as
-code rather than only as prose: `src/reward.py` implements it and
-`tests/test_reward.py` checks every term.
-
-Transcribed from the upstream training environment,
-`isaac-training/training/scripts/env.py` lines 546-577 at commit `3725bcc`:
-
-$$
-r_t \;=\; \underbrace{v_t \cdot \hat{g}_t}_{\text{goal progress}}
-\;+\; \underbrace{1}_{\text{step bonus}}
-\;+\; \underbrace{\frac{1}{WH}\sum_{w,h}
-      \log \operatorname{clamp}\!\left(r_{\max} - \lambda_{t,w,h},\ \epsilon,\ r_{\max}\right)}_{\text{static safety}}
-\;+\; \underbrace{\frac{1}{K}\sum_{k=1}^{K}
-      \log \operatorname{clamp}\!\left(\delta_{t,k},\ \epsilon,\ r_{\max}\right)}_{\text{dynamic safety (only if } K>0\text{)}}
-\;-\; \underbrace{0.1\,\lVert v_t - v_{t-1}\rVert}_{\text{smoothness}}
-\;-\; \underbrace{8\left[(z_t - z_{hi})_+^2 + (z_{lo} - z_t)_+^2\right]}_{\text{height penalty}}
-$$
-
-| Term | Symbol | Weight | Why it has this shape |
-|---|---|---|---|
-| Goal progress | $v_t \cdot \hat{g}_t$ | +1 | The only term that rewards getting closer; a hovering robot earns nothing from it. |
-| Step bonus | $1$ | +1 | Keeps the return positive while alive; it is a constant, so it cannot be farmed by loitering. |
-| Static safety | $\frac{1}{WH}\sum \log(r_{\max}-\lambda)$ | +1 | Logarithmic, so the reward saturates at the 4 m sensor range and one close beam dominates. |
-| Dynamic safety | $\frac{1}{K}\sum \log \delta_{t,k}$ | +1 | Same shape for the $K=5$ nearest moving obstacles; omitted when a scene has none. |
-| Smoothness | $\lVert v_t - v_{t-1}\rVert$ | −0.1 | Penalises acceleration, not speed, so fast but steady flight stays cheap. |
-| Height | $(z-z_{hi})_+^2 + (z_{lo}-z)_+^2$ | −8 | Zero inside a tight band (±0.2 m around the flight altitude); eight times heavier than smoothness, so a climb costs more than a wiggle. |
-| Terminal step | — | 0 | Nothing is added on the last step: the upstream collision penalty is commented out, so a bad episode cannot be bought back. Reaching the goal does not terminate the episode by itself — only a collision, leaving the altitude band, or the step limit does. |
-
-Here $v_t$ is the world-frame velocity command, $\hat{g}_t$ the unit vector to the
-goal, $\lambda_{t,w,h}$ the $36 \times 4$ LiDAR **gap** image with $r_{\max}=4$ m (the
-upstream code stores $r_{\max}$ minus the distance, so $r_{\max}-\lambda$ recovers the
-distance to the surface), and $\delta_{t,k}$ the distance to the surface of the $k$-th
-nearest moving obstacle, clamped to the sensor range. Every term is evaluated once per
-training step; $z_{lo}$ and $z_{hi}$ are the per-episode bounds
-$\min(z_{\text{start}}, z_{\text{goal}}) \mp 0.2$, not the fixed terminal bounds.
 
 ## The policy
 
